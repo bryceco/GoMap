@@ -779,8 +779,12 @@ class POICommonTagsViewController: UITableViewController, UITextFieldDelegate, U
 		guard let cell = textView.superview(ofType: FeaturePresetAreaCell.self)
 		else { return }
 
-		let value2 = textView.text?.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines) ?? ""
-		let value = OsmTags.fixUpOpeningHours(withType: cell.presetKey.type, value: value2) ?? value2
+		var value = textView.text?.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines) ?? ""
+		// Only reformat if the user changed the value
+		let oldValue = (tabBarController as? POITabBarController)?.keyValueDict[cell.presetKey.tagKey] ?? ""
+		if value != oldValue {
+			value = OsmTags.fixUpOpeningHours(withType: cell.presetKey.type, value: value) ?? value
+		}
 		textView.text = value
 		textViewDidChange(textView)
 		updateTagDict(withValue: value, forKey: cell.presetKey.tagKey)

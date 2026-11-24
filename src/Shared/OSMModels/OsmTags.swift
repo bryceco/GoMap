@@ -233,90 +233,159 @@ final class OsmTags {
 		guard type == .schedule else {
 			return nil
 		}
-		var value = value
-		// Replace days of week with correct capitalizations and normalize times
-		let scanner = Scanner(string: value)
-		scanner.charactersToBeSkipped = nil
-		value = ""
-		var timeSet = CharacterSet.decimalDigits
-		timeSet.insert(":")
-		while !scanner.isAtEnd {
-			func fixTime(_ t: String) -> String? {
-				let a = t.components(separatedBy: ":")
-				if a.count == 1,
-				   let hour = Int(a[0]),
-				   hour >= 0,
-				   hour <= 24
-				{
-					return String(format: "%02d:00", hour)
-				} else if a.count == 2,
-				          let hour = Int(a[0]),
-				          let min = Int(a[1]),
-				          hour >= 0,
-				          hour <= 24,
-				          min >= 0,
-				          min < 60
-				{
-					return String(format: "%02d:%02d", hour, min)
-				} else {
-					return nil
+		// Odd-numbered pieces are inside quotes (comments) and are left untouched.
+		// An unbalanced quote leaves the rest of the string untouched.
+		var pieces = value.components(separatedBy: "\"")
+		for i in stride(from: 0, to: pieces.count, by: 2) {
+			pieces[i] = fixUpOpeningHoursUnquoted(pieces[i])
+		}
+		return pieces.joined(separator: "\"")
+	}
+
+	private static let openingHoursMonths = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+	                                         "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+	private static let openingHoursKeywords: [String: String] = {
+		let words = openingHoursMonths + ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su", "PH", "SH",
+		                                  "off", "closed", "open", "unknown", "week",
+		                                  "sunrise", "sunset", "dawn", "dusk", "easter"]
+		return Dictionary(uniqueKeysWithValues: words.map { ($0.lowercased(), $0) })
+	}()
+
+	private static func fixUpOpeningHoursUnquoted(_ text: String) -> String {
+		// Split into words and the separators "," and ";". Whitespace is discarded and re-inserted below.
+		var tokens: [String] = []
+		var word = ""
+		for c in text {
+			if c.isWhitespace || c == "," || c == ";" {
+				if !word.isEmpty {
+					tokens.append(word)
+					word = ""
 				}
-			}
-
-			// check for time range
-			let t1 = scanner.scanCharacters(from: timeSet)
-			let dash = t1 != nil ? scanner.scanString("-") : nil
-			let t2 = dash != nil ? scanner.scanCharacters(from: timeSet) : nil
-			if let t1 = t1,
-			   let t2 = t2,
-			   let f1 = fixTime(t1),
-			   let f2 = fixTime(t2)
-			{
-				value += f1 + "-" + f2
-				continue
-			} else if let t1 = t1,
-			          dash == nil,
-			          let f1 = fixTime(t1)
-			{
-				value += f1
-				continue
-			}
-			value += t1 ?? ""
-			value += dash ?? ""
-			value += t2 ?? ""
-
-			// check for a day
-			if let str = scanner.scanCharacters(from: CharacterSet.letters) {
-				let days = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
-				if let index = days.firstIndex(where: { $0.lowercased() == str.lowercased() }) {
-					value += days[index]
-				} else {
-					value += str
+				if !c.isWhitespace {
+					tokens.append(String(c))
 				}
-				continue
-			}
-
-			// consume anything else
-			if let str = scanner.scanUpToCharacters(from: CharacterSet.letters.union(timeSet)) {
-				value += str
+			} else {
+				word.append(c)
 			}
 		}
-		// remove any repeating spaces
-		value = value.replacingOccurrences(of: "  ", with: " ")
-
-		// remove spaces following commas
-		value = value.replacingOccurrences(of: ", ", with: ",")
-
-		// put a space in front of days that follow a time and comma
-		if #available(iOS 16.0, *) {
-			let regex = try! Regex("[0-9][0-9]:[0-9][0-9],[MTWFS]")
-			while let match = try? regex.firstMatch(in: value) {
-				let spacePos = value.index(match.range.upperBound, offsetBy: -1)
-				value.insert(" ", at: spacePos)
-			}
+		if !word.isEmpty {
+			tokens.append(word)
 		}
 
-		return value
+		var result = ""
+		var lastSep: String? = nil // separator between the previous word and this one
+		var lastWord = ""
+		var lastWordIsDate = false
+		var lastWordIsTime = false
+		for token in tokens {
+			if token == "," || token == ";" {
+				result += token
+				lastSep = token
+				continue
+			}
+			var word = fixOpeningHoursKeywordCase(token)
+
+			// A number following a month or "week" (or continuing a comma list of them)
+			// is a day of month or week number, not a time.
+			let isDate = lastSep != ";"
+				&& (isOpeningHoursDateSelector(lastWord) || (lastSep == "," && lastWordIsDate))
+			var isTime = false
+			if !isDate, let time = fixOpeningHoursTimeRange(word) {
+				word = time
+				isTime = true
+			}
+
+			switch lastSep {
+			case nil:
+				break
+			case ",":
+				// A comma between a time and a day starts a new rule, so keep the space
+				if lastWordIsTime, word.first?.isLetter == true {
+					result += " "
+				}
+			default:
+				result += " "
+			}
+			result += word
+			lastSep = " "
+			lastWord = word
+			lastWordIsDate = isDate
+			lastWordIsTime = isTime
+		}
+
+		if result.isEmpty {
+			return text.isEmpty ? "" : " "
+		}
+		let lead = text.first!.isWhitespace ? " " : ""
+		let trail = text.last!.isWhitespace ? " " : ""
+		return lead + result + trail
+	}
+
+	/// Fix capitalization of each run of letters that is an opening_hours keyword: "mo-fr" -> "Mo-Fr"
+	private static func fixOpeningHoursKeywordCase(_ word: String) -> String {
+		var result = ""
+		var letters = ""
+		func flush() {
+			result += openingHoursKeywords[letters.lowercased()] ?? letters
+			letters = ""
+		}
+		for c in word {
+			if c.isLetter {
+				letters.append(c)
+			} else {
+				flush()
+				result.append(c)
+			}
+		}
+		flush()
+		return result
+	}
+
+	/// Returns true if the word is followed by a day of month ("Dec", "24-Jan") or week number ("week")
+	private static func isOpeningHoursDateSelector(_ word: String) -> Bool {
+		if word == "week" {
+			return true
+		}
+		let parts = word.components(separatedBy: "-")
+		guard let last = parts.last,
+		      openingHoursMonths.contains(last)
+		else {
+			return false
+		}
+		// "Jan-Mar" is a month range and isn't followed by a day
+		return parts.count == 1 || parts[parts.count - 2].last?.isNumber == true
+	}
+
+	/// Normalize "8", "8:30", "8-20" or "8+" to "08:00", "08:30", "08:00-20:00", "08:00+".
+	/// Returns nil if the word isn't entirely a time or time range.
+	private static func fixOpeningHoursTimeRange(_ word: String) -> String? {
+		var word = word
+		var suffix = ""
+		if word.hasSuffix("+") {
+			word.removeLast()
+			suffix = "+"
+		}
+		let parts = word.components(separatedBy: "-")
+		guard parts.count <= 2 else {
+			return nil
+		}
+		var times: [String] = []
+		for part in parts {
+			let a = part.components(separatedBy: ":")
+			guard a.count <= 2,
+			      a.allSatisfy({ !$0.isEmpty && $0.count <= 2 && $0.allSatisfy { $0.isASCII && $0.isNumber } }),
+			      let hour = Int(a[0]),
+			      hour <= 24
+			else {
+				return nil
+			}
+			let min = a.count == 2 ? Int(a[1])! : 0
+			guard a.count == 1 || (a[1].count == 2 && min < 60) else {
+				return nil
+			}
+			times.append(String(format: "%02d:%02d", hour, min))
+		}
+		return times.joined(separator: "-") + suffix
 	}
 
 	static func numericPortionOf(text: String?) -> String? {
