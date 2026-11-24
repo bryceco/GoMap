@@ -53,6 +53,9 @@ class KeyValueTableCell: TextPairTableCell, PresetValueTextFieldOwner, UITextFie
 	weak var keyValueCellOwner: KeyValueTableCellOwner?
 	var key: String { return text1.text ?? "" }
 	var value: String { return textView?.text ?? text2.text! }
+	var isEditingText: Bool {
+		return text1.isFirstResponder || text2.isFirstResponder || textView?.isFirstResponder == true
+	}
 
 	override func awakeFromNib() {
 		contentView.autoresizingMask = .flexibleHeight

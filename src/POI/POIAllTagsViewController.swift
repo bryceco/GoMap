@@ -147,7 +147,9 @@ class POIAllTagsViewController: UITableViewController, POIFeaturePickerDelegate,
 
 	/// TagInfo results arrived for one of the fields, so value suggestions may have changed
 	func presetsDidChange() {
-		if !isEditing {
+		// Text being typed isn't in tags until editing ends, so a reload would discard it
+		let isTyping = tableView.visibleCells.contains { ($0 as? KeyValueTableCell)?.isEditingText == true }
+		if !isEditing, !isTyping {
 			tableView.reloadData()
 		}
 	}
@@ -184,6 +186,7 @@ class POIAllTagsViewController: UITableViewController, POIFeaturePickerDelegate,
 	}
 
 	override func viewWillDisappear(_ animated: Bool) {
+		view.endEditing(true)
 		saveState()
 		super.viewWillDisappear(animated)
 	}
@@ -355,20 +358,22 @@ class POIAllTagsViewController: UITableViewController, POIFeaturePickerDelegate,
 		return tags.keyValueDictionary()
 	}
 
+	// Like the common tags page, tags aren't updated until editing ends
 	func keyValueEditingChanged(for kvCell: KeyValueTableCell) {
-		guard let indexPath = tableView.indexPath(for: kvCell) else { return }
-		let kv = (k: kvCell.key, v: kvCell.value)
-		tags[indexPath.row] = kv
-		kvCell.isSet.backgroundColor = POICommonTagsViewController.isSetColor(forKey: kv.k, value: kv.v)
-
-		let tabController = tabBarController as! POITabBarController
-		saveButton.isEnabled = tabController.isTagDictChanged(tags.keyValueDictionary())
-		tabBarController?.isModalInPresentation = saveButton.isEnabled
+		kvCell.isSet.backgroundColor = POICommonTagsViewController.isSetColor(forKey: kvCell.key,
+		                                                                      value: kvCell.value)
+		saveButton.isEnabled = true
+		tabBarController?.isModalInPresentation = true
 	}
 
 	func keyValueEditingEnded(for kvCell: KeyValueTableCell) {
 		_ = tags.keyValueEditingEnded(for: kvCell)
 		saveState()
+
+		// can be nil if editing ends while the modal is closing
+		guard let tabController = tabBarController as? POITabBarController else { return }
+		saveButton.isEnabled = tabController.isTagDictChanged()
+		tabController.isModalInPresentation = saveButton.isEnabled
 	}
 
 	// Called when user pastes a set of tags
@@ -502,6 +507,7 @@ class POIAllTagsViewController: UITableViewController, POIFeaturePickerDelegate,
 	}
 
 	@IBAction func done(_ sender: Any) {
+		view.endEditing(true)
 		dismiss(animated: true)
 		saveState()
 
