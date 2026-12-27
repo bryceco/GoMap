@@ -188,6 +188,12 @@ final class OsmWay: OsmBaseObject {
 		return false
 	}
 
+	/// Returns true if the way may legitimately have no tags of its own because
+	/// it outlines a multipolygon or boundary relation that carries the tags.
+	func isMultipolygonOrBoundaryMember() -> Bool {
+		return isMultipolygonMember() || parentRelations.contains(where: { $0.isBoundary() })
+	}
+
 	func isSimpleMultipolygonOuterMember() -> Bool {
 		if parentRelations.count != 1 {
 			return false

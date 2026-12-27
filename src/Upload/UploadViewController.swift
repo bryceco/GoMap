@@ -663,6 +663,7 @@ class UploadViewController: UIViewController {
 
 	/// Returns the indices of groups that contain untagged objects which should have tags.
 	/// Nodes that are part of ways are ignored since they are just geometry points.
+	/// Ways that are part of a multipolygon or boundary are ignored since the relation has the tags.
 	/// Deleted objects are also ignored since their tags don't matter.
 	private func groupIndicesWithUntaggedObjects() -> Set<Int> {
 		var result = Set<Int>()
@@ -675,7 +676,7 @@ class UploadViewController: UIViewController {
 					return false
 				}
 				if let way = obj as? OsmWay,
-				   way.isMultipolygonMember()
+				   way.isMultipolygonOrBoundaryMember()
 				{
 					return false
 				}
