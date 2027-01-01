@@ -23,10 +23,12 @@ private func dataFor(image: UIImage, location: CLLocation?, heading: CLHeading?)
 	// Inject location values
 	if let loc = location {
 		let timeFormatter = DateFormatter()
+		timeFormatter.locale = Locale(identifier: "en_US_POSIX")
 		timeFormatter.timeZone = TimeZone(abbreviation: "UTC")
 		timeFormatter.dateFormat = "HH:mm:ss"
 
 		let dateFormatter = DateFormatter()
+		dateFormatter.locale = Locale(identifier: "en_US_POSIX")
 		dateFormatter.timeZone = TimeZone(abbreviation: "UTC")
 		dateFormatter.dateFormat = "yyyy:MM:dd"
 

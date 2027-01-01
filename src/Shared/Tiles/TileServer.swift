@@ -207,14 +207,17 @@ final class TileServer: Equatable, Codable {
 
 	static let dateFormatterList: [DateFormatter] = {
 		let formatterYYYYMMDD = DateFormatter()
+		formatterYYYYMMDD.locale = Locale(identifier: "en_US_POSIX")
 		formatterYYYYMMDD.dateFormat = "yyyy-MM-dd"
 		formatterYYYYMMDD.timeZone = TimeZone(secondsFromGMT: 0)
 
 		let formatterYYYYMM = DateFormatter()
+		formatterYYYYMM.locale = Locale(identifier: "en_US_POSIX")
 		formatterYYYYMM.dateFormat = "yyyy-MM"
 		formatterYYYYMM.timeZone = TimeZone(secondsFromGMT: 0)
 
 		let formatterYYYY = DateFormatter()
+		formatterYYYY.locale = Locale(identifier: "en_US_POSIX")
 		formatterYYYY.dateFormat = "yyyy"
 		formatterYYYY.timeZone = TimeZone(secondsFromGMT: 0)
 
