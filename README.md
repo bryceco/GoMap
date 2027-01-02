@@ -3,7 +3,9 @@
 
 Go Map!! is an iPhone/iPad editor for adding cartographic information to [OpenStreetMap][1].
 
-[![Download on the App Store badge][2]][3]
+[![Download on the App Store badge][2]][3] 
+
+[![Open in Peach: try it live in your browser](https://peachsim.com/gh/bryceco/GoMap/badge.svg)](https://peachsim.com/app/gomap)
 
 [Tutorial/help][8] on the OpenStreetMap Wiki.
 
